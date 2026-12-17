@@ -212,6 +212,12 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;ma
       <span style="font-size:20px">minutes</span>
     </div>
     <div class="qchips" id="qChips"></div>
+    <div class="lbl-sm" style="margin:14px 0 6px">Sound when time's up</div>
+    <div class="line" style="display:flex;align-items:center;gap:10px">
+      <select id="qSound" style="font-size:19px;padding:10px;border:2px solid #DDD5C8;border-radius:12px;background:#fff;max-width:300px"></select>
+      <button class="sbtn" id="qPlay">&#9654; Play</button>
+    </div>
+    <label style="display:block;margin-top:12px;font-size:19px"><input type="checkbox" id="qSpeak" checked style="width:22px;height:22px;vertical-align:-4px"> Say it out loud ("Time's up! Clean up toys is done.")</label>
     <div id="qRecentWrap" style="display:none"><div class="lbl-sm" style="margin:14px 0 6px">Recent</div><div class="qchips" id="qRecent"></div></div>
     <button class="bigbtn" id="qStart" style="width:100%;margin-top:18px;font-size:30px;padding:20px">Start timer</button>
   </div>
@@ -1033,7 +1039,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;ma
       activeTimer = null;
       var doneTxt = puzzle ? VIS[puzzle.vis].done : "";
       var endMsg = endedTimer.doneMsg ? endedTimer.doneMsg : "Time's up! " + doneTxt;
-      if (started && !current) alertLoop({ msg: endMsg, sound: cfg.timerSound || 'magic', speak: true });
+      if (started && !current) alertLoop({ msg: endMsg, sound: endedTimer.sound || cfg.timerSound || 'magic', speak: endedTimer.speak !== false });
     }
     if (puzzle && !puzzle.complete && nowMs >= puzzle.end) {
       puzzle.complete = true; puzzle.holdUntil = puzzle.end + 45000;
@@ -1238,12 +1244,19 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;ma
     $('qRecentWrap').style.display = rec.length ? '' : 'none';
     $('qRecent').innerHTML = rec.map(function(r, i){ return '<button data-r="' + i + '">' + esc(r.desc || 'Timer') + ' &middot; ' + r.min + ' min</button>'; }).join('');
   }
+  function qSetSound(id){
+    if (!id || (id.indexOf('u:') === 0 && !findUpload(id.slice(2)))) id = cfg.timerSound || 'magic';
+    $('qSound').innerHTML = soundOptions(id, cfg.sounds, false);
+  }
   $('quickBtn').addEventListener('click', function(){
     initAudio();
     if (!started) { started = true; keepAwake(); $('start').className = 'overlay'; }
     $('qDesc').value = ''; $('qMin').value = 5; qDrawChips();
+    var last = lsGet('fta_quick_last') || {};
+    qSetSound(last.sound); $('qSpeak').checked = last.speak !== false;
     $('quick').className = 'overlay show';
   });
+  $('qPlay').addEventListener('click', function(){ initAudio(); playSound($('qSound').value); });
   $('qCancel').addEventListener('click', function(){ $('quick').className = 'overlay'; });
   $('qMinus').addEventListener('click', function(){ $('qMin').value = Math.max(1, qMinutes() - 1); qDrawChips(); });
   $('qPlus').addEventListener('click', function(){ $('qMin').value = Math.min(180, qMinutes() + 1); qDrawChips(); });
@@ -1253,17 +1266,19 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;ma
     var el = e.target; while (el && el !== this && el.getAttribute('data-r') === null) el = el.parentNode;
     if (!el || el === this) return;
     var r = (lsGet(LS_QUICK) || [])[+el.getAttribute('data-r')];
-    if (r) { $('qDesc').value = r.desc; $('qMin').value = r.min; qDrawChips(); }
+    if (r) { $('qDesc').value = r.desc; $('qMin').value = r.min; if (r.sound) qSetSound(r.sound); if (r.speak !== undefined) $('qSpeak').checked = r.speak; qDrawChips(); }
   });
   $('qStart').addEventListener('click', function(){
     var desc = $('qDesc').value.replace(/^\s+|\s+$/g, ''), min = qMinutes();
+    var snd = $('qSound').value, spk = $('qSpeak').checked;
+    lsSet('fta_quick_last', { sound: snd, speak: spk });
     var label = desc || (min + ' minute timer');
     activeTimer = { end: Date.now() + min * 60000, total: min * 60000, label: label,
-      doneMsg: desc ? "Time's up! " + desc + ' is done.' : "Time's up!" };
+      doneMsg: desc ? "Time's up! " + desc + ' is done.' : "Time's up!", sound: snd, speak: spk };
     stopAlert();
     // remember it for one-tap reuse
     var rec = (lsGet(LS_QUICK) || []).filter(function(r){ return !(r.desc === desc && r.min === min); });
-    rec.unshift({ desc: desc, min: min }); lsSet(LS_QUICK, rec.slice(0, 5));
+    rec.unshift({ desc: desc, min: min, sound: snd, speak: spk }); lsSet(LS_QUICK, rec.slice(0, 5));
     $('quick').className = 'overlay';
     renderPuzzle();
     sayWith(min + (min === 1 ? ' minute' : ' minutes') + (desc ? ' for ' + desc : '') + '. Starting now!', cfg);
