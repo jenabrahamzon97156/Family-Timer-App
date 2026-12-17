@@ -63,7 +63,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;ma
 #celebrate{background:rgba(46,173,107,.96);color:#fff}
 #celebrate div{font-size:56px;font-weight:700}
 /* parent */
-#pin,#editor{background:rgba(43,42,51,.55)}
+#pin,#editor,#quick{background:rgba(43,42,51,.55)}
 .panel{background:#fff;border-radius:26px;padding:22px;width:100%;max-width:820px;max-height:92vh;overflow:auto;text-align:left;-webkit-overflow-scrolling:touch;-webkit-user-select:text;user-select:text}
 .pinpad{max-width:340px;text-align:center}
 .pindots{font-size:40px;letter-spacing:12px;height:50px;margin:8px 0 14px}
@@ -136,6 +136,13 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;ma
 .no-gap .days>*{margin-right:5px}
 .no-gap .footer>*+*{margin-left:10px}
 .no-gap .keys button{margin:5px}
+.hdr-btns{display:-webkit-box;display:-webkit-flex;display:flex;align-items:center}
+.qbtn{border:none;background:var(--accent);color:#fff;font-size:22px;font-weight:600;border-radius:999px;padding:14px 22px;margin-right:6px;box-shadow:0 4px 0 #D85A28}
+.qbtn:active{-webkit-transform:translateY(3px);transform:translateY(3px);box-shadow:0 1px 0 #D85A28}
+.qstep{width:64px;height:64px;border-radius:50%;border:none;background:#F3ECE1;font-size:36px;font-weight:700;color:var(--ink);line-height:1;padding:0;margin-right:12px}
+.qchips{display:-webkit-box;display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;margin-top:12px}
+.qchips button{border:2px solid #EDE5D8;background:#fff;border-radius:999px;padding:9px 16px;font-size:18px;margin:0 8px 8px 0;color:var(--ink)}
+.qchips button.on{border-color:var(--accent);background:#FFE9DF}
 .pickhead{display:-webkit-box;display:-webkit-flex;display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
 </style>
 </head>
@@ -148,14 +155,14 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;ma
       <div class="clock" id="clock">--:--</div>
       <div class="dayname" id="dayname"></div>
     </div>
-    <button class="gear" id="gearBtn" aria-label="Parent settings">&#9881;</button>
+    <div class="hdr-btns"><button class="qbtn" id="quickBtn">&#9201;&#65039; Quick timer</button><button class="gear" id="gearBtn" aria-label="Parent settings">&#9881;</button></div>
   </header>
   <div class="grid">
     <div class="col-left">
       <div class="card" id="puzzleCard" style="display:none">
         <div class="pz-top">
           <div><div class="pz-label" id="pzLabel"></div><div class="pz-sub" id="pzSub"></div></div>
-          <div class="pz-left" id="pzLeft"></div>
+          <div style="text-align:right"><div class="pz-left" id="pzLeft"></div><button class="sbtn" id="pzStop" style="display:none;margin-top:6px">&#10005; Stop timer</button></div>
         </div>
         <div class="pz-board"><div id="pzBoard"></div><div class="pz-done"><span id="pzDoneTxt">&#127881; Done!</span></div></div>
         <div class="pz-count" id="pzCount"></div>
@@ -191,6 +198,24 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;ma
 </div>
 
 <div class="overlay" id="celebrate"><div id="celebrateTxt">All done! &#11088;</div></div>
+
+<div class="overlay" id="quick">
+  <div class="panel" style="max-width:560px">
+    <div class="pickhead"><div style="font-size:26px;font-weight:600">&#9201;&#65039; Quick timer</div><button class="sbtn" id="qCancel">Cancel</button></div>
+    <div class="lbl-sm" style="margin-bottom:6px">What's it for?</div>
+    <input type="text" id="qDesc" maxlength="60" placeholder="Clean up toys" style="width:100%;font-size:22px;padding:12px 14px;border:2px solid #DDD5C8;border-radius:14px">
+    <div class="lbl-sm" style="margin:16px 0 6px">How many minutes?</div>
+    <div class="line" style="display:flex;align-items:center;gap:12px">
+      <button class="qstep" id="qMinus">&minus;</button>
+      <input type="number" id="qMin" min="1" max="180" value="5" inputmode="numeric" style="width:110px;font-size:40px;font-weight:700;text-align:center;padding:6px;border:2px solid #DDD5C8;border-radius:14px">
+      <button class="qstep" id="qPlus">+</button>
+      <span style="font-size:20px">minutes</span>
+    </div>
+    <div class="qchips" id="qChips"></div>
+    <div id="qRecentWrap" style="display:none"><div class="lbl-sm" style="margin:14px 0 6px">Recent</div><div class="qchips" id="qRecent"></div></div>
+    <button class="bigbtn" id="qStart" style="width:100%;margin-top:18px;font-size:30px;padding:20px">Start timer</button>
+  </div>
+</div>
 
 <div class="overlay" id="pin">
   <div class="panel pinpad">
@@ -600,6 +625,9 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;ma
     var dow = d.getDay();
     return cfg.alarms.filter(function(a){ return a.days.indexOf(dow) >= 0; }).sort(function(a, b){ return toMin(a.time) - toMin(b.time); });
   }
+  var lastTickMin = null, lastTickDay = '', testAlarm = null;
+  // the time is part of the key, so an alarm whose time was changed can go off again the same day
+  function firedKey(dk, a){ return dk + '|' + a.id + '|' + a.time; }
   function tick(){
     var now = new Date();
     var h = now.getHours(), m = now.getMinutes();
@@ -609,17 +637,26 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;ma
     var dk = dateKey(now);
     if (checks.__day && checks.__day !== dk) { checks = {}; renderKids(); }
     checks.__day = dk;
-    if (started) {
-      var hm = pad(h) + ':' + pad(m);
-      todaysAlarms(now).forEach(function(a){
-        var key = dk + '|' + a.id;
-        if (a.time === hm && !fired[key]) {
+    // Go off for any alarm whose minute arrived since the last check (up to 15 minutes back),
+    // so a short pause of the browser or iPad doesn't make an alarm get skipped.
+    var curMin = h * 60 + m;
+    if (lastTickMin === null || lastTickDay !== dk || lastTickMin > curMin) lastTickMin = curMin - 1;
+    lastTickDay = dk;
+    if (curMin > lastTickMin) {
+      var from = Math.max(lastTickMin + 1, curMin - 15);
+      var due = todaysAlarms(now).slice();
+      if (testAlarm) due.push(testAlarm);
+      due.forEach(function(a){
+        var am = toMin(a.time), key = firedKey(dk, a);
+        if (am >= from && am <= curMin && !fired[key]) {
           fired[key] = 1; lsSet(LS_FIRED, fired);
+          if (a === testAlarm) testAlarm = null;
           queue.push(a);
         }
       });
-      if (!current && queue.length) showAlarm(queue.shift());
+      lastTickMin = curMin;
     }
+    if (!current && queue.length) showAlarm(queue.shift());
     renderNext(now);
     renderPuzzle();
     if (now.getSeconds() === 0) renderToday(now);
@@ -633,6 +670,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;ma
     alertLoop(a);
   }
   $('dismissBtn').addEventListener('click', function(){
+    if (!started) { initAudio(); keepAwake(); started = true; $('start').className = 'overlay'; }
     stopAlert();
     $('alarm').className = 'overlay';
     if (current && current.countdown > 0) {
@@ -650,7 +688,8 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;ma
     $('start').className = 'overlay';
     // mark earlier alarms today as already done so they don't all fire at once
     var now = new Date(), dk = dateKey(now), nowMin = now.getHours() * 60 + now.getMinutes();
-    todaysAlarms(now).forEach(function(a){ if (toMin(a.time) < nowMin) fired[dk + '|' + a.id] = 1; });
+    todaysAlarms(now).forEach(function(a){ if (toMin(a.time) < nowMin) fired[firedKey(dk, a)] = 1; });
+    lastTickMin = nowMin - 1;
     lsSet(LS_FIRED, fired);
     renderToday(now);
     try { if (document.documentElement.webkitRequestFullscreen) document.documentElement.webkitRequestFullscreen(); } catch(e){}
@@ -990,9 +1029,11 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;ma
   function renderPuzzle(){
     var now = new Date(), nowMs = now.getTime();
     if (activeTimer && nowMs >= activeTimer.end) {
+      var endedTimer = activeTimer;
       activeTimer = null;
-      var doneTxt = puzzle ? VIS[puzzle.vis].done : "Time's up!";
-      if (started && !current) alertLoop({ msg: "Time's up! " + doneTxt, sound: cfg.timerSound || 'magic', speak: true });
+      var doneTxt = puzzle ? VIS[puzzle.vis].done : "";
+      var endMsg = endedTimer.doneMsg ? endedTimer.doneMsg : "Time's up! " + doneTxt;
+      if (started && !current) alertLoop({ msg: endMsg, sound: cfg.timerSound || 'magic', speak: true });
     }
     if (puzzle && !puzzle.complete && nowMs >= puzzle.end) {
       puzzle.complete = true; puzzle.holdUntil = puzzle.end + 45000;
@@ -1016,6 +1057,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;ma
     var left = Math.max(0, puzzle.end - nowMs), s = Math.ceil(left / 1000);
     $('pzLabel').textContent = V.icon + ' ' + puzzle.label;
     $('pzSub').textContent = puzzle.sub;
+    $('pzStop').style.display = (puzzle.mode === 'timer' && !puzzle.complete) ? '' : 'none';
     $('pzLeft').textContent = puzzle.complete ? '' : (s >= 3600 ? Math.floor(s / 3600) + ':' + pad(Math.floor(s / 60) % 60) + ':' + pad(s % 60) : Math.floor(s / 60) + ':' + pad(s % 60));
     $('pzCount').textContent = V.count(prog);
   }
@@ -1063,7 +1105,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;ma
     if (!list.length) { $('todayList').innerHTML = '<div class="empty">No alarms set for today.</div>'; return; }
     var nextFound = false;
     $('todayList').innerHTML = list.map(function(a){
-      var past = toMin(a.time) < nowMin || fired[dk + '|' + a.id];
+      var past = toMin(a.time) < nowMin || fired[firedKey(dk, a)];
       var cls = past ? 'done' : (!nextFound ? (nextFound = true, 'now') : '');
       return '<div class="row ' + cls + '"><div class="t">' + fmt12(a.time) + '</div><div>' + esc(a.msg) + '</div></div>';
     }).join('');
@@ -1184,6 +1226,52 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;ma
     }
   });
   $('puzzleCard').addEventListener('click', function(){ if (!current) stopAlert(); });
+
+  // ---------- quick timer (from the main screen, no PIN needed) ----------
+  var LS_QUICK = 'fta_quick_v1';
+  var QUICK_MINS = [1, 2, 3, 5, 10, 15, 20, 30];
+  function qMinutes(){ var v = parseInt($('qMin').value, 10); return isNaN(v) ? 5 : Math.max(1, Math.min(180, v)); }
+  function qDrawChips(){
+    var cur = qMinutes();
+    $('qChips').innerHTML = QUICK_MINS.map(function(m){ return '<button data-m="' + m + '" class="' + (m === cur ? 'on' : '') + '">' + m + ' min</button>'; }).join('');
+    var rec = lsGet(LS_QUICK) || [];
+    $('qRecentWrap').style.display = rec.length ? '' : 'none';
+    $('qRecent').innerHTML = rec.map(function(r, i){ return '<button data-r="' + i + '">' + esc(r.desc || 'Timer') + ' &middot; ' + r.min + ' min</button>'; }).join('');
+  }
+  $('quickBtn').addEventListener('click', function(){
+    initAudio();
+    if (!started) { started = true; keepAwake(); $('start').className = 'overlay'; }
+    $('qDesc').value = ''; $('qMin').value = 5; qDrawChips();
+    $('quick').className = 'overlay show';
+  });
+  $('qCancel').addEventListener('click', function(){ $('quick').className = 'overlay'; });
+  $('qMinus').addEventListener('click', function(){ $('qMin').value = Math.max(1, qMinutes() - 1); qDrawChips(); });
+  $('qPlus').addEventListener('click', function(){ $('qMin').value = Math.min(180, qMinutes() + 1); qDrawChips(); });
+  $('qMin').addEventListener('change', qDrawChips);
+  $('qChips').addEventListener('click', function(e){ var m = e.target.getAttribute('data-m'); if (m) { $('qMin').value = m; qDrawChips(); } });
+  $('qRecent').addEventListener('click', function(e){
+    var el = e.target; while (el && el !== this && el.getAttribute('data-r') === null) el = el.parentNode;
+    if (!el || el === this) return;
+    var r = (lsGet(LS_QUICK) || [])[+el.getAttribute('data-r')];
+    if (r) { $('qDesc').value = r.desc; $('qMin').value = r.min; qDrawChips(); }
+  });
+  $('qStart').addEventListener('click', function(){
+    var desc = $('qDesc').value.replace(/^\s+|\s+$/g, ''), min = qMinutes();
+    var label = desc || (min + ' minute timer');
+    activeTimer = { end: Date.now() + min * 60000, total: min * 60000, label: label,
+      doneMsg: desc ? "Time's up! " + desc + ' is done.' : "Time's up!" };
+    stopAlert();
+    // remember it for one-tap reuse
+    var rec = (lsGet(LS_QUICK) || []).filter(function(r){ return !(r.desc === desc && r.min === min); });
+    rec.unshift({ desc: desc, min: min }); lsSet(LS_QUICK, rec.slice(0, 5));
+    $('quick').className = 'overlay';
+    renderPuzzle();
+    sayWith(min + (min === 1 ? ' minute' : ' minutes') + (desc ? ' for ' + desc : '') + '. Starting now!', cfg);
+  });
+  $('pzStop').addEventListener('click', function(e){
+    e.stopPropagation();
+    if (activeTimer) { activeTimer = null; puzzle = null; stopAlert(); renderPuzzle(); toast('Timer stopped'); }
+  });
   $('celebrate').addEventListener('click', function(){ $('celebrate').className = 'overlay'; });
 
   function renderAll(){ var n = new Date(); renderKids(); renderToday(n); renderNext(n); }
@@ -1264,7 +1352,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;ma
         h += '<button class="sbtn" data-act="test" data-i="' + i + '">&#128264; Test</button><button class="sbtn" data-act="dup" data-i="' + i + '">Copy</button><button class="sbtn del" data-act="delAlarm" data-i="' + i + '">Delete</button></div></div>';
       });
       if (!sorted.length) h += '<div class="hint">No alarms for this day yet.</div>';
-      h += '<button class="sbtn go" data-act="addAlarm">+ Add an alarm</button>';
+      h += '<button class="sbtn go" data-act="addAlarm">+ Add an alarm</button> <button class="sbtn primary" data-act="testSoon">&#9201; Test: an alarm in 1 minute</button>';
     }
 
     if (tab === 'builder') {
@@ -1517,6 +1605,15 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;ma
     if (act === 'allVoices') { showAllVoices = !showAllVoices; var st2 = $('editorPanel').scrollTop; drawEditor(); $('editorPanel').scrollTop = st2; return; }
     if (act === 'rate' || act === 'pitch') { draft[act] = parseFloat(el.getAttribute('data-v')); sayWith(sampleLine(), draft); var st3 = $('editorPanel').scrollTop; drawEditor(); $('editorPanel').scrollTop = st3; return; }
     if (act === 'voiceCheck') { runVoiceCheck(); return; }
+    if (act === 'testSoon') {
+      initAudio();
+      var tn = new Date(Date.now() + 60000);
+      testAlarm = { id: 'test' + Date.now(), time: pad(tn.getHours()) + ':' + pad(tn.getMinutes()), days: [tn.getDay()], msg: 'This is a test alarm. It works!', countdown: 1 };
+      if (!started) { started = true; $('start').className = 'overlay'; }
+      applyBg(cfg.bg); applyFont(cfg.font); picker = null; closeEditor();
+      toast('Test alarm set for ' + fmt12(testAlarm.time) + '. Leave this screen open.');
+      return;
+    }
     if (act === 'backupShow') { $('backupBox').value = JSON.stringify(draft); return; }
     if (act === 'backupCopy') {
       if (!$('backupBox').value) $('backupBox').value = JSON.stringify(draft);
